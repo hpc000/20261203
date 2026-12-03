@@ -8,7 +8,7 @@ let cameraAzimuth = Math.PI / 4;
 // 垂直俯仰角設為 45 度（Math.PI / 4），從上方 45 度往下看
 let cameraElevation = Math.PI / 4;
 
-// 宣告滑鼠左鍵拖曳旋轉攝影機的狀態變數
+// 宣告滑鼠左鍵拖曳旋轉攝影機的狀態變數（必須按住左鍵才旋轉）
 let isDragging = false;
 // 記錄前一次滑鼠 X 座標以計算水平旋轉差值
 let prevMouseX = 0;
@@ -27,6 +27,15 @@ let platforms = [];
 let walkableBridges = [];
 // 宣告靜態障礙物陣列（樹、人、物品、房屋）
 let obstacles = [];
+
+// 宣告 5 個集章考題點陣列與作答狀態變數
+let stampPoints = [];
+// 目前正在作答的集章點索引（-1 表示無開啟考題視窗）
+let activeQuizIndex = -1;
+// 剛關閉考題的集章點冷卻索引（避免玩家還站在圈內立刻重複彈出）
+let cooldownStampIndex = -1;
+// 是否剛答錯（用於在考題框內顯示紅色打叉符號）
+let quizWrongAttempt = false;
 
 // 宣告遊戲流程與玩家狀態變數
 let gameStarted = false;
@@ -153,13 +162,19 @@ function setup() {
   // 將 Three.js 畫布加入網頁 body
   document.body.appendChild(renderer.domElement);
 
-  // 呼叫 scene.js 初始化市集場景、平台、橋樑、聖誕樹、攤位、樹、長椅、路燈與路人
+  // 呼叫 scene.js 初始化市集場景、平台、橋樑、聖誕樹、攤位、樹、長椅、路燈、5個集章考題點與路人
   initSceneEnvironment();
 }
 
 function draw() {
   // 清除 p5.js 2D 透明畫布內容
   clear();
+
+  // 保險機制：若滑鼠左鍵未按下，確保不旋轉攝影機角度
+  if (!mouseIsPressed || mouseButton !== LEFT) {
+    // 解除拖曳旋轉狀態
+    isDragging = false;
+  }
 
   // 計算單幀時間增量（秒），並限制最大值避免切換分頁後跳動
   const dt = Math.min(deltaTime / 1000, 0.1);
@@ -173,14 +188,21 @@ function draw() {
   // 更新所有走路行人與騎腳踏車路人的點對點移動與肢體/踏板動畫
   updatePedestrians(dt);
 
-  // 遊戲開始後更新玩家點選移動與防碰撞/防落水
+  // 遊戲開始後更新玩家移動、左上角集章進度方框、右上角資訊方框與聖誕單字考題彈窗
   if (gameStarted) {
     // 隱藏暱稱輸入框
     nicknameInput.hide();
     // 更新玩家角色
     updatePlayer(dt);
-    // 繪製右上方圓弧方框顯示角色設定與實際相關資訊
+    // 左上角顯示 5 個集章點打勾進度方框（全部答對顯示完成訊息）
+    drawStampProgressTopLeftBox();
+    // 右上方顯示玩家角色設定與實際相關資訊方框
     drawPlayerInfoRoundedBox();
+    // 若玩家觸發集章點，顯示聖誕節英文單字 4 選 1 選擇題考題視窗
+    if (activeQuizIndex !== -1) {
+      // 繪製聖誕節英文單字選擇題彈窗
+      drawChristmasQuizModal();
+    }
   } else {
     // 場景一開始先顯示圓弧方框做玩家角色設定
     nicknameInput.show();
@@ -192,6 +214,289 @@ function draw() {
 
   // 渲染 3D 場景畫面
   renderer.render(scene, camera);
+}
+
+// 在整個場景的左上方顯示 5 個集章點打勾進度，全部答對時顯示完成訊息
+function drawStampProgressTopLeftBox() {
+  // 計算已完成（答對）題數
+  const completedCount = stampPoints.filter((sp) => sp.completed).length;
+  // 總題數（5 個集章點）
+  const totalCount = stampPoints.length;
+  // 是否全部答對
+  const allCompleted = totalCount > 0 && completedCount === totalCount;
+
+  // 左上角圓弧方框座標與尺寸
+  const x = 18;
+  // 頂部邊距
+  const y = 18;
+  // 寬度
+  const w = 290;
+  // 高度（全部答對時多一行完成祝賀訊息）
+  const h = allCompleted ? 132 : 96;
+
+  push();
+  // 半透明淺色底板
+  fill(255, 252, 245, 236);
+  // 橘色圓弧邊框
+  stroke(249, 115, 22);
+  // 邊框粗細
+  strokeWeight(2.5);
+  // 繪製左上角圓弧方框
+  rect(x, y, w, h, 18);
+
+  // 標題與進度數字
+  noStroke();
+  // 深色文字
+  fill(15, 23, 42);
+  // 字體大小
+  textSize(15);
+  // 靠左對齊
+  textAlign(LEFT, TOP);
+  // 繪製集章進度標題
+  text(`聖誕單字集章進度：${completedCount} / ${totalCount}`, x + 16, y + 14);
+
+  // 繪製 5 個集章點進度格（答對顯示綠色圓底與白色打勾符號）
+  for (let i = 0; i < totalCount; i++) {
+    // 取得集章點狀態
+    const done = stampPoints[i].completed;
+    // 圓圈中心 X
+    const cx = x + 36 + i * 52;
+    // 圓圈中心 Y
+    const cy = y + 60;
+
+    if (done) {
+      // 已答對：實心橘色/綠色圓底與打勾符號
+      fill(34, 197, 94);
+      // 邊框
+      stroke(21, 128, 61);
+      // 粗細
+      strokeWeight(2);
+      // 繪製圓圈
+      circle(cx, cy, 34);
+
+      // 繪製打勾符號（✓）
+      noFill();
+      // 白色打勾筆畫
+      stroke(255);
+      // 打勾線條粗細
+      strokeWeight(3.2);
+      // 繪製打勾折線
+      beginShape();
+      vertex(cx - 8, cy);
+      vertex(cx - 2, cy + 7);
+      vertex(cx + 9, cy - 7);
+      endShape();
+    } else {
+      // 未答對：空心橘色圓圈與題號
+      noFill();
+      // 橘色邊框
+      stroke(249, 115, 22);
+      // 線條粗細
+      strokeWeight(2.5);
+      // 繪製空心圓圈
+      circle(cx, cy, 34);
+
+      // 顯示題號 1~5
+      noStroke();
+      // 橘色文字
+      fill(234, 88, 12);
+      // 字體大小
+      textSize(14);
+      // 置中對齊
+      textAlign(CENTER, CENTER);
+      // 繪製題號
+      text(`${i + 1}`, cx, cy);
+      // 還原對齊
+      textAlign(LEFT, TOP);
+    }
+  }
+
+  // 若 5 題全部答對，顯示完成訊息
+  if (allCompleted) {
+    // 綠色強調完成文字
+    noStroke();
+    // 綠色文字
+    fill(22, 163, 74);
+    // 字體大小
+    textSize(14);
+    // 靠左對齊
+    textAlign(LEFT, TOP);
+    // 顯示完成祝賀訊息
+    text('恭喜完成！全部 5 個聖誕集章考題已通關！', x + 16, y + 92);
+  }
+  pop();
+}
+
+// 取得聖誕節英文單字考題彈窗的幾何區域
+function getQuizModalRect() {
+  // 視窗寬度
+  const w = 440;
+  // 視窗高度
+  const h = 340;
+  // 置中 X
+  const x = (width - w) / 2;
+  // 置中 Y
+  const y = (height - h) / 2;
+  // 回傳矩形資訊
+  return { x, y, w, h };
+}
+
+// 繪製聖誕節英文單字選擇題考題彈窗（4 個選項，答錯顯示紅色打叉符號）
+function drawChristmasQuizModal() {
+  // 取得目前集章考題物件
+  const quiz = stampPoints[activeQuizIndex];
+  // 若無效則返回
+  if (!quiz) return;
+
+  // 取得考題視窗區域
+  const modal = getQuizModalRect();
+
+  // 半透明背景遮罩
+  push();
+  // 深色半透明遮罩
+  fill(15, 23, 42, 110);
+  // 無邊框
+  noStroke();
+  // 繪製遮罩
+  rect(0, 0, width, height);
+
+  // 主考題圓弧方框
+  fill(255, 253, 247, 252);
+  // 橘色邊框
+  stroke(249, 115, 22);
+  // 邊框粗細
+  strokeWeight(3);
+  // 繪製圓弧方框
+  rect(modal.x, modal.y, modal.w, modal.h, 22);
+
+  // 右上角關閉按鈕（✕）
+  const closeBtn = getQuizCloseButtonRect();
+  // 淺灰圓底
+  fill(241, 245, 249);
+  // 邊框
+  stroke(148, 163, 184);
+  // 粗細
+  strokeWeight(1.5);
+  // 繪製關閉圓角按鈕
+  rect(closeBtn.x, closeBtn.y, closeBtn.w, closeBtn.h, 8);
+  // 關閉文字
+  noStroke();
+  // 深灰文字
+  fill(71, 85, 105);
+  // 字體大小
+  textSize(14);
+  // 置中對齊
+  textAlign(CENTER, CENTER);
+  // 繪製關閉 X
+  text('✕', closeBtn.x + closeBtn.w / 2, closeBtn.y + closeBtn.h / 2);
+
+  // 考題標題
+  textAlign(LEFT, TOP);
+  // 橘紅色標籤字體
+  fill(234, 88, 12);
+  // 字體大小
+  textSize(15);
+  // 繪製副標題
+  text(`聖誕節英文單字考題（集章點 #${activeQuizIndex + 1}）`, modal.x + 24, modal.y + 20);
+
+  // 題目敘述文字
+  fill(15, 23, 42);
+  // 字體大小
+  textSize(17);
+  // 繪製題目內容（自動換行）
+  text(quiz.question, modal.x + 24, modal.y + 52, modal.w - 48, 56);
+
+  // 繪製 4 個選項圓弧方框按鈕
+  for (let i = 0; i < quiz.options.length; i++) {
+    // 取得第 i 個選項按鈕位置
+    const optRect = getQuizOptionRect(i);
+    // 判斷滑鼠是否懸停於該選項上
+    const isHover =
+      mouseX >= optRect.x &&
+      mouseX <= optRect.x + optRect.w &&
+      mouseY >= optRect.y &&
+      mouseY <= optRect.y + optRect.h;
+
+    // 選項按鈕底色
+    fill(isHover ? color(255, 237, 213) : color(248, 250, 252));
+    // 選項邊框色
+    stroke(isHover ? color(249, 115, 22) : color(203, 213, 225));
+    // 邊框粗細
+    strokeWeight(2);
+    // 繪製選項圓弧方框
+    rect(optRect.x, optRect.y, optRect.w, optRect.h, 12);
+
+    // 選項文字
+    noStroke();
+    // 深色文字
+    fill(30, 41, 59);
+    // 字體大小
+    textSize(15);
+    // 靠左垂直置中
+    textAlign(LEFT, CENTER);
+    // 繪製選項內容
+    text(quiz.options[i], optRect.x + 16, optRect.y + optRect.h / 2);
+  }
+
+  // 若玩家剛剛答錯，顯示明顯的紅色打叉符號（✕）與再試一次提示
+  if (quizWrongAttempt) {
+    // 紅色圓底
+    fill(239, 68, 68);
+    // 無邊框
+    noStroke();
+    // 繪製紅色圓形徽章
+    circle(modal.x + 42, modal.y + modal.h - 26, 26);
+
+    // 繪製白色打叉符號（✕）
+    stroke(255);
+    // 打叉線條粗細
+    strokeWeight(3);
+    // 第一筆斜線
+    line(modal.x + 36, modal.y + modal.h - 32, modal.x + 48, modal.y + modal.h - 20);
+    // 第二筆斜線
+    line(modal.x + 48, modal.y + modal.h - 32, modal.x + 36, modal.y + modal.h - 20);
+
+    // 紅色提示文字
+    noStroke();
+    // 紅色文字
+    fill(220, 38, 38);
+    // 字體大小
+    textSize(14);
+    // 靠左對齊
+    textAlign(LEFT, CENTER);
+    // 繪製答錯提示
+    text('答錯囉！請再選一次正確的聖誕英文單字', modal.x + 64, modal.y + modal.h - 26);
+  }
+  pop();
+}
+
+// 取得考題視窗第 i 個選項按鈕的矩形範圍
+function getQuizOptionRect(index) {
+  // 取得考題視窗
+  const modal = getQuizModalRect();
+  // 選項寬度
+  const w = modal.w - 48;
+  // 選項高度
+  const h = 40;
+  // 選項 X
+  const x = modal.x + 24;
+  // 選項 Y（依索引向下排列）
+  const y = modal.y + 112 + index * 48;
+  // 回傳矩形
+  return { x, y, w, h };
+}
+
+// 取得考題視窗右上角關閉按鈕矩形範圍
+function getQuizCloseButtonRect() {
+  // 取得考題視窗
+  const modal = getQuizModalRect();
+  // 回傳右上角關閉按鈕位置
+  return {
+    x: modal.x + modal.w - 44,
+    y: modal.y + 16,
+    w: 28,
+    h: 28
+  };
 }
 
 // 取得初始角色設定圓弧方框的幾何尺寸與位置
@@ -269,7 +574,11 @@ function drawCharacterSetupRoundedBox() {
     // 設定色塊顏色
     fill(opt.css);
     // 選中則加粗深色外框
-    stroke(playerConfig.shirtIdx === idx ? 15 : 148, playerConfig.shirtIdx === idx ? 23 : 163, playerConfig.shirtIdx === idx ? 42 : 184);
+    stroke(
+      playerConfig.shirtIdx === idx ? 15 : 148,
+      playerConfig.shirtIdx === idx ? 23 : 163,
+      playerConfig.shirtIdx === idx ? 42 : 184
+    );
     // 邊框寬度
     strokeWeight(playerConfig.shirtIdx === idx ? 3 : 1.5);
     // 繪製圓弧色塊
@@ -291,7 +600,11 @@ function drawCharacterSetupRoundedBox() {
     // 設定髮色
     fill(opt.css);
     // 選中框線
-    stroke(playerConfig.hairIdx === idx ? 15 : 148, playerConfig.hairIdx === idx ? 23 : 163, playerConfig.hairIdx === idx ? 42 : 184);
+    stroke(
+      playerConfig.hairIdx === idx ? 15 : 148,
+      playerConfig.hairIdx === idx ? 23 : 163,
+      playerConfig.hairIdx === idx ? 42 : 184
+    );
     // 邊框寬度
     strokeWeight(playerConfig.hairIdx === idx ? 3 : 1.5);
     // 繪製圓弧色塊
@@ -389,9 +702,9 @@ function getStartButtonRect() {
 // 在場景右上方以 p5.js 圓弧方框顯示角色設定與實際相關資訊
 function drawPlayerInfoRoundedBox() {
   // 圓弧方框寬度
-  const w = 278;
+  const w = 286;
   // 圓弧方框高度
-  const h = 232;
+  const h = 236;
   // 放置於整個場景的右上方
   const x = width - w - 18;
   // 頂部邊距
@@ -424,9 +737,11 @@ function drawPlayerInfoRoundedBox() {
   // 玩家 Z 座標
   const pz = player && player.mesh ? player.mesh.position.z.toFixed(1) : '0.0';
   // 目前移動狀態文字
-  const moveStatus = player && player.targetPos
-    ? `前往 (${player.targetPos.x.toFixed(1)}, ${player.targetPos.z.toFixed(1)})`
-    : '待機中（點擊地面移動）';
+  const moveStatus = activeQuizIndex !== -1
+    ? `作答集章考題 #${activeQuizIndex + 1}`
+    : player && player.targetPos
+      ? `前往 (${player.targetPos.x.toFixed(1)}, ${player.targetPos.z.toFixed(1)})`
+      : '探索集章點中';
 
   // 顯示設定與實際資訊
   textSize(13);
@@ -473,7 +788,7 @@ function drawPlayerInfoRoundedBox() {
   // 較小提示字體
   textSize(11.5);
   // 繪製操作說明
-  text('左鍵點擊平台/橋面移動；左鍵拖曳轉視角；滾輪縮放', x + 16, y + 194);
+  text('走到空心橘色圓圈答題集章；方向鍵或點擊地面移動', x + 16, y + 194);
   pop();
 }
 
@@ -494,7 +809,7 @@ function updateCameraPosition() {
   camera.lookAt(0, 0, 0);
 }
 
-// 滑鼠游標上下移動時，讓攝影機視角(FOV)由 50 度變化到 20 度
+// 滑鼠游標上下移動時，讓攝影機視角(FOV)由 50 度變化到 20 度（不自動旋轉攝影機）
 function mouseMoved() {
   // 將 mouseY (0 ~ height) 映射為 FOV (50 ~ 20 度)
   let targetFov = map(mouseY, 0, height, 50, 20, true);
@@ -504,7 +819,7 @@ function mouseMoved() {
   camera.updateProjectionMatrix();
 }
 
-// 按下滑鼠左鍵時處理設定方框互動或記錄旋轉/點擊基準點
+// 按下滑鼠左鍵時處理設定方框、考題彈窗互動或記錄旋轉/點擊基準點
 function mousePressed() {
   // 確認按下的是滑鼠左鍵
   if (mouseButton === LEFT) {
@@ -516,7 +831,15 @@ function mousePressed() {
       return;
     }
 
-    // 標記進入拖曳旋轉狀態
+    // 若目前正在顯示聖誕單字考題彈窗，優先處理考題選項點擊
+    if (activeQuizIndex !== -1) {
+      // 處理考題點擊
+      handleQuizModalClick(mouseX, mouseY);
+      // 不觸發場景移動或旋轉
+      return;
+    }
+
+    // 標記進入左鍵拖曳旋轉狀態
     isDragging = true;
     // 記錄當前滑鼠 X 座標
     prevMouseX = mouseX;
@@ -524,6 +847,61 @@ function mousePressed() {
     pressMouseX = mouseX;
     // 記錄按下時 Y 座標
     pressMouseY = mouseY;
+  }
+}
+
+// 處理聖誕節英文單字選擇題考題視窗上的滑鼠點擊
+function handleQuizModalClick(mx, my) {
+  // 取得目前考題物件
+  const quiz = stampPoints[activeQuizIndex];
+  // 若無效則返回
+  if (!quiz) return;
+
+  // 檢查是否點擊右上角關閉按鈕
+  const closeBtn = getQuizCloseButtonRect();
+  // 若點中關閉按鈕
+  if (
+    mx >= closeBtn.x &&
+    mx <= closeBtn.x + closeBtn.w &&
+    my >= closeBtn.y &&
+    my <= closeBtn.y + closeBtn.h
+  ) {
+    // 設定冷卻集章點避免立刻重複彈出
+    cooldownStampIndex = activeQuizIndex;
+    // 關閉考題彈窗
+    activeQuizIndex = -1;
+    // 重置答錯狀態
+    quizWrongAttempt = false;
+    // 返回
+    return;
+  }
+
+  // 檢查 4 個選項按鈕點擊
+  for (let i = 0; i < quiz.options.length; i++) {
+    // 取得選項矩形
+    const optRect = getQuizOptionRect(i);
+    // 判斷是否點中該選項
+    if (
+      mx >= optRect.x &&
+      mx <= optRect.x + optRect.w &&
+      my >= optRect.y &&
+      my <= optRect.y + optRect.h
+    ) {
+      // 判斷是否答對
+      if (i === quiz.correctIndex) {
+        // 答對：在原本地點上把空心橘色圓圈改成實心橘色圓圈，並更新左上角打勾進度
+        markStampCompleted(activeQuizIndex);
+        // 關閉考題視窗
+        activeQuizIndex = -1;
+        // 重置答錯標記
+        quizWrongAttempt = false;
+      } else {
+        // 答錯：顯示紅色打叉符號（✕）
+        quizWrongAttempt = true;
+      }
+      // 返回
+      return;
+    }
   }
 }
 
@@ -603,26 +981,23 @@ function handleSetupBoxClick(mx, my) {
     gameStarted = true;
     // 依玩家設定在場景中建立玩家角色
     spawnPlayerCharacter({
-      // 暱稱
       nickname: playerConfig.nickname,
-      // 上衣顏色色碼
       shirtColor: shirtColorOptions[playerConfig.shirtIdx].hex,
-      // 頭髮顏色色碼
       hairColor: hairColorOptions[playerConfig.hairIdx].hex,
-      // 是否戴帽子
       hasHat: playerConfig.hasHat,
-      // 是否背背包
       hasBackpack: playerConfig.hasBackpack,
-      // 是否帶寵物
       hasPet: playerConfig.hasPet
     });
   }
 }
 
-// 按住滑鼠左鍵拖曳時旋轉攝影機角度，並同步更新上下游標對應的視角
+// 只有按住滑鼠左鍵拖曳時才旋轉攝影機角度，並同步更新上下游標對應的視角
 function mouseDragged() {
-  // 若正在左鍵拖曳
-  if (isDragging) {
+  // 若正在顯示考題彈窗則不旋轉攝影機
+  if (activeQuizIndex !== -1) return;
+
+  // 必須正在左鍵拖曳且滑鼠左鍵處於按下狀態才旋轉攝影機
+  if (isDragging && mouseIsPressed && mouseButton === LEFT) {
     // 計算水平拖曳位移量
     let dx = mouseX - prevMouseX;
     // 更新前一次滑鼠 X 座標
@@ -643,8 +1018,8 @@ function mouseDragged() {
 
 // 放開滑鼠按鍵時結束旋轉狀態；若為短距離點擊則讓玩家移動到滑鼠按下的位置
 function mouseReleased() {
-  // 若原本處於左鍵拖曳狀態
-  if (isDragging && gameStarted) {
+  // 若原本處於左鍵拖曳狀態且無考題彈窗
+  if (isDragging && gameStarted && activeQuizIndex === -1) {
     // 計算滑鼠按下與放開的總位移
     const moveDist = Math.hypot(mouseX - pressMouseX, mouseY - pressMouseY);
     // 若位移小於 6 像素，視為滑鼠按下移動指令

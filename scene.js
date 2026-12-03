@@ -1,11 +1,15 @@
-// 初始化可愛購物商圈市集 3D 場景、燈光、水面、平台、橋樑、聖誕樹、攤位、樹、長椅、路燈、路人與玩家
+// 初始化可愛購物商圈市集 3D 場景、燈光、水面、平台、橋樑、聖誕樹、攤位、樹、長椅、路燈、5個集章考題點、路人與玩家
 function initSceneEnvironment() {
   // 重置碰撞障礙物清單與平台清單
   obstacles = [];
   // 重置方形平台清單
   platforms = [];
+  // 重置橋樑清單
+  walkableBridges = [];
   // 重置行人與騎士清單
   pedestrians = [];
+  // 重置 5 個集章考題點清單
+  stampPoints = [];
 
   // 設定環境光與柔和陰影平行光
   setupLights();
@@ -44,6 +48,9 @@ function initSceneEnvironment() {
 
   // 在 3 塊平台上擺放長椅與路燈
   placeBenchesAndLamps();
+
+  // 在地圖上放置 5 個聖誕節英文單字考題集章點（初始為空心橘色圓圈）
+  setupChristmasQuizStamps();
 
   // 建立多位走路行人與騎腳踏車路人，設定點對點移動路徑
   setupPedestriansAndCyclists();
@@ -358,7 +365,7 @@ function createChristmasTree(x, z, scale = 1.0) {
 
   // 依序建立深綠色多面體樹冠與紅色彩帶
   tiers.forEach((t) => {
-    // 深綠色圓錐/多面體樹冠（使用圓柱/圓錐多面體分段）
+    // 深綠色圓錐/多面體樹冠
     const coneGeo = new THREE.CylinderGeometry(t.r * 0.15, t.r, t.h, 8);
     // 樹冠網格
     const cone = new THREE.Mesh(coneGeo, darkGreenMat);
@@ -385,7 +392,7 @@ function createChristmasTree(x, z, scale = 1.0) {
     treeGroup.add(ribbon);
   });
 
-  // 樹最頂端加上黃色蝴蝶結（中央圓球結＋左右蝴蝶結耳＋兩條垂帶方塊）
+  // 樹最頂端加上黃色蝴蝶結
   const bowTopY = 4.78;
   // 建立蝴蝶結群組
   const bowGroup = new THREE.Group();
@@ -399,7 +406,7 @@ function createChristmasTree(x, z, scale = 1.0) {
   // 加入蝴蝶結群組
   bowGroup.add(bowCenter);
 
-  // 左右蝴蝶結翼（用球體壓扁縮放拼出可愛蝴蝶結耳）
+  // 左右蝴蝶結翼
   [-1, 1].forEach((side) => {
     // 蝴蝶結翼球體
     const wing = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), yellowBowMat);
@@ -412,7 +419,7 @@ function createChristmasTree(x, z, scale = 1.0) {
     // 加入蝴蝶結群組
     bowGroup.add(wing);
 
-    // 蝴蝶結垂帶（小方塊）
+    // 蝴蝶結垂帶
     const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 0.05), yellowBowMat);
     // 設定垂帶位置
     tail.position.set(side * 0.11, -0.2, 0.04);
@@ -867,6 +874,186 @@ function placeBenchesAndLamps() {
   createStreetLamp(18.8, -7.2);
 }
 
+// 建立空心橘色圓圈網格（未集章狀態）
+function createHollowOrangeCircleMesh() {
+  // 建立外半徑 0.72、內半徑 0.50 的圓環幾何體（空心橘色圓圈）
+  const ringGeo = new THREE.RingGeometry(0.50, 0.72, 32);
+  // 旋轉使其平貼地面 XZ 平面
+  ringGeo.rotateX(-Math.PI / 2);
+  // 亮橘色發光材質
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: 0xf97316,
+    emissive: 0xea580c,
+    emissiveIntensity: 0.35,
+    side: THREE.DoubleSide,
+    roughness: 0.4
+  });
+  // 建立空心圓圈網格
+  const mesh = new THREE.Mesh(ringGeo, ringMat);
+  // 略高於地面避免閃爍
+  mesh.position.y = 0.025;
+  // 回傳空心圓圈網格
+  return mesh;
+}
+
+// 建立實心橘色圓圈網格（答對集章完成狀態）
+function createSolidOrangeCircleMesh() {
+  // 建立半徑 0.72 的實心圓形幾何體（實心橘色圓圈）
+  const circleGeo = new THREE.CircleGeometry(0.72, 32);
+  // 旋轉使其平貼地面 XZ 平面
+  circleGeo.rotateX(-Math.PI / 2);
+  // 飽滿亮橘色材質
+  const circleMat = new THREE.MeshStandardMaterial({
+    color: 0xf97316,
+    emissive: 0xea580c,
+    emissiveIntensity: 0.45,
+    side: THREE.DoubleSide,
+    roughness: 0.35
+  });
+  // 建立實心圓圈網格
+  const mesh = new THREE.Mesh(circleGeo, circleMat);
+  // 略高於地面避免閃爍
+  mesh.position.y = 0.025;
+  // 回傳實心圓圈網格
+  return mesh;
+}
+
+// 在地圖上建立 5 個集章考題點（有關聖誕節的英文單字 4 選 1 選擇題）
+function setupChristmasQuizStamps() {
+  // 定義 5 個聖誕節英文單字考題與平台安全座標
+  const quizConfigs = [
+    {
+      // 第 1 個集章點（中央廣場左側）
+      x: -3.2,
+      z: 4.5,
+      question: '題目 1：聖誕節的「馴鹿」英文單字是哪一個？',
+      options: ['A. Reindeer', 'B. Pumpkin', 'C. Turkey', 'D. Rabbit'],
+      correctIndex: 0
+    },
+    {
+      // 第 2 個集章點（中央廣場右側）
+      x: 3.2,
+      z: 4.5,
+      question: '題目 2：「雪橇」的英文單字是哪一個？',
+      options: ['A. Bicycle', 'B. Sleigh', 'C. Boat', 'D. Train'],
+      correctIndex: 1
+    },
+    {
+      // 第 3 個集章點（左後方平台中央）
+      x: -13.0,
+      z: -4.2,
+      question: '題目 3：掛在壁爐邊的「聖誕襪」英文是？',
+      options: ['A. Glove', 'B. Scarf', 'C. Stocking', 'D. Hat'],
+      correctIndex: 2
+    },
+    {
+      // 第 4 個集章點（右後方平台中央）
+      x: 14.5,
+      z: -3.5,
+      question: '題目 4：聖誕樹上的「裝飾品」英文單字是？',
+      options: ['A. Pillow', 'B. Spoon', 'C. Eraser', 'D. Ornament'],
+      correctIndex: 3
+    },
+    {
+      // 第 5 個集章點（中央廣場前方）
+      x: 0.0,
+      z: 2.8,
+      question: '題目 5：「薑餅人」的英文單字是哪一個？',
+      options: ['A. Gingerbread', 'B. Pancake', 'C. Dumpling', 'D. Sandwich'],
+      correctIndex: 0
+    }
+  ];
+
+  // 依序建立 5 個集章點物件並加入場景
+  quizConfigs.forEach((cfg, index) => {
+    // 建立集章點群組
+    const group = new THREE.Group();
+    // 設定集章點世界座標
+    group.position.set(cfg.x, 0, cfg.z);
+
+    // 初始建立空心橘色圓圈
+    const circleMesh = createHollowOrangeCircleMesh();
+    // 加入群組
+    group.add(circleMesh);
+
+    // 加入場景
+    scene.add(group);
+
+    // 推入 stampPoints 陣列
+    stampPoints.push({
+      id: index,
+      x: cfg.x,
+      z: cfg.z,
+      question: cfg.question,
+      options: cfg.options,
+      correctIndex: cfg.correctIndex,
+      completed: false,
+      group,
+      circleMesh
+    });
+  });
+}
+
+// 當玩家答對集章點考題時，將原本空心的橘色圓圈替換為實心的橘色圓圈
+function markStampCompleted(stampIndex) {
+  // 取得對應集章點
+  const sp = stampPoints[stampIndex];
+  // 若不存在或已完成則略過
+  if (!sp || sp.completed) return;
+
+  // 標記該集章點已完成
+  sp.completed = true;
+
+  // 從群組移除原本的空心橘色圓圈
+  if (sp.circleMesh) {
+    // 移除舊圓圈
+    sp.group.remove(sp.circleMesh);
+  }
+
+  // 在原本地點上畫上實心的橘色圓圈
+  const solidCircle = createSolidOrangeCircleMesh();
+  // 加入集章點群組
+  sp.group.add(solidCircle);
+  // 更新參考
+  sp.circleMesh = solidCircle;
+}
+
+// 檢查玩家是否走到尚未完成的集章點附近，若靠近則觸發考題彈窗
+function checkPlayerStampTrigger() {
+  // 若玩家不存在或目前正在作答中，不重複觸發
+  if (!player || !player.mesh || activeQuizIndex !== -1) return;
+
+  // 玩家目前位置
+  const px = player.mesh.position.x;
+  // 玩家 Z 座標
+  const pz = player.mesh.position.z;
+
+  // 走訪 5 個集章點
+  for (let i = 0; i < stampPoints.length; i++) {
+    // 取出集章點
+    const sp = stampPoints[i];
+    // 若該集章點已完成則略過
+    if (sp.completed) continue;
+
+    // 計算玩家與集章點中心距離
+    const dist = Math.hypot(px - sp.x, pz - sp.z);
+    // 若玩家踩入空心橘色圓圈範圍內（半徑 0.9）且不在冷卻期
+    if (dist <= 0.9 && i !== cooldownStampIndex) {
+      // 停止玩家自動移動並開啟該題聖誕英文選擇題
+      player.targetPos = null;
+      // 設定目前正在作答的集章點索引
+      activeQuizIndex = i;
+      // 清除答錯標記
+      quizWrongAttempt = false;
+      // 結束檢查
+      return;
+    } else if (dist > 1.2 && i === cooldownStampIndex) {
+      // 玩家離開該集章點範圍後解除冷卻
+      cooldownStampIndex = -1;
+    }
+  }
+}
+
 // 建立可設定軸向 pivot 樞紐的膠囊肢體物件（方便以肩膀或髖關節為中心擺動）
 function createLimbCapsule(radius, length, material, pivotAtTop = true) {
   // 建立樞紐群組
@@ -977,7 +1164,7 @@ function createCuteWalkerCharacter(config) {
   // 加入身體群組
   bodyGroup.add(headMesh);
 
-  // 可愛頭髮球帽/髮冠（使用球體拼出頭髮）
+  // 可愛頭髮球帽/髮冠
   const hairCap = new THREE.Mesh(
     new THREE.SphereGeometry(headRadius * 1.04, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
     hairMat
@@ -991,7 +1178,7 @@ function createCuteWalkerCharacter(config) {
   // 加入身體群組
   bodyGroup.add(hairCap);
 
-  // 兩側可愛髮球（左右小圓球）
+  // 兩側可愛髮球
   [-1, 1].forEach((side) => {
     // 髮球幾何體
     const puffGeo = new THREE.SphereGeometry(0.11, 10, 10);
@@ -1005,10 +1192,12 @@ function createCuteWalkerCharacter(config) {
     bodyGroup.add(puff);
   });
 
-  // 若有戴帽子，在頭頂加上可愛帽子（圓柱帽冠＋扁圓柱帽簷＋頂部小球）
+  // 若有戴帽子，在頭頂加上可愛帽子
   if (config.hasHat) {
     // 帽子材質
     const hatMat = new THREE.MeshStandardMaterial({ color: config.hatColor || 0xfef08a, roughness: 0.55 });
+    // 帽子頂球材質
+    const pomMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
     // 帽子圓柱帽冠
     const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.2, 14), hatMat);
     // 設定帽冠位置
@@ -1018,7 +1207,7 @@ function createCuteWalkerCharacter(config) {
     // 加入身體群組
     bodyGroup.add(hatCrown);
 
-    // 帽子帽簷（扁圓柱）
+    // 帽子帽簷
     const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 16), hatMat);
     // 設定帽簷位置
     hatBrim.position.set(0, headY + headRadius * 0.82, 0.04);
@@ -1028,7 +1217,7 @@ function createCuteWalkerCharacter(config) {
     bodyGroup.add(hatBrim);
 
     // 帽子頂端小球
-    const hatPom = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), redRibbonMat || hatMat);
+    const hatPom = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), pomMat);
     // 設定帽頂小球位置
     hatPom.position.set(0, headY + headRadius * 1.24, 0.03);
     // 加入身體群組
@@ -1068,14 +1257,14 @@ function createCuteWalkerCharacter(config) {
   // 手臂長度
   const armLen = 0.24;
 
-  // 左手膠囊樞紐（以肩膀為中心擺動）
+  // 左手膠囊樞紐
   const leftArmPivot = createLimbCapsule(armRadius, armLen, shirtMat, true);
   // 設定左肩位置
   leftArmPivot.position.set(-(bodyRadius + armRadius * 0.6), shoulderY, 0);
   // 加入身體群組
   bodyGroup.add(leftArmPivot);
 
-  // 右手膠囊樞紐（以肩膀為中心擺動）
+  // 右手膠囊樞紐
   const rightArmPivot = createLimbCapsule(armRadius, armLen, shirtMat, true);
   // 設定右肩位置
   rightArmPivot.position.set(bodyRadius + armRadius * 0.6, shoulderY, 0);
@@ -1085,7 +1274,7 @@ function createCuteWalkerCharacter(config) {
   // 加入身體群組至角色根群組
   rootGroup.add(bodyGroup);
 
-  // 膠囊雙腿尺寸（以髖關節為中心擺動）
+  // 膠囊雙腿尺寸
   const legRadius = 0.085;
   // 腿長
   const legLen = 0.24;
@@ -1168,7 +1357,7 @@ function createCuteWalkerCharacter(config) {
   return rootGroup;
 }
 
-// 建立坐在 bike 上的可愛公仔騎士（球當頭、膠囊身體與手腳，頭身比約 1:1.5，雙手握把手，雙腳用 sin 踩踏板）
+// 建立坐在 bike 上的可愛公仔騎士
 function createCuteCyclistCharacter(config) {
   // 建立騎士與腳踏車整體群組
   const rootGroup = new THREE.Group();
@@ -1186,14 +1375,14 @@ function createCuteCyclistCharacter(config) {
   // 公仔頭部材質
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.6 });
 
-  // 1. 建立腳踏車 (bike)：前後輪、車架、座墊、龍頭與把手
+  // 1. 建立腳踏車
   const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 16);
   // 旋轉輪胎使其直立滾動
   wheelGeo.rotateZ(Math.PI / 2);
 
   // 前輪網格
   const frontWheel = new THREE.Mesh(wheelGeo, tireMat);
-  // 前輪位於 Z = +0.56
+  // 前輪位置
   frontWheel.position.set(0, 0.32, 0.56);
   // 投射陰影
   frontWheel.castShadow = true;
@@ -1202,72 +1391,72 @@ function createCuteCyclistCharacter(config) {
 
   // 後輪網格
   const backWheel = new THREE.Mesh(wheelGeo, tireMat);
-  // 後輪位於 Z = -0.56
+  // 後輪位置
   backWheel.position.set(0, 0.32, -0.56);
   // 投射陰影
   backWheel.castShadow = true;
   // 加入整體群組
   rootGroup.add(backWheel);
 
-  // 中央踏板軸心（供雙腳用 sin 踩踏板）
+  // 中央踏板軸心
   const crankCenter = new THREE.Vector3(0, 0.34, 0.02);
   // 踏板軸心圓柱
   const crankAxle = new THREE.Mesh(
     new THREE.CylinderGeometry(0.05, 0.05, 0.34, 10).rotateZ(Math.PI / 2),
     tireMat
   );
-  // 設定踏板軸心位置
+  // 設定位置
   crankAxle.position.copy(crankCenter);
   // 加入整體群組
   rootGroup.add(crankAxle);
 
-  // 車架主樑（方塊）
+  // 車架主樑
   const frameMain = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 1.05), bikeMat);
-  // 設定車架主樑位置
+  // 設定位置
   frameMain.position.set(0, 0.46, 0.02);
   // 投射陰影
   frameMain.castShadow = true;
   // 加入整體群組
   rootGroup.add(frameMain);
 
-  // 座管與座墊
+  // 座管
   const seatPost = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 8), bikeMat);
-  // 設定座管位置
+  // 設定位置
   seatPost.position.set(0, 0.54, -0.14);
   // 加入整體群組
   rootGroup.add(seatPost);
 
   // 腳踏車座墊
   const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.3), tireMat);
-  // 設定座墊位置
+  // 設定位置
   saddle.position.set(0, 0.66, -0.14);
   // 投射陰影
   saddle.castShadow = true;
   // 加入整體群組
   rootGroup.add(saddle);
 
-  // 龍頭立柱與橫向把手
+  // 龍頭立柱
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.52, 8), bikeMat);
-  // 設定龍頭立柱位置
+  // 設定位置
   stem.position.set(0, 0.68, 0.44);
   // 投射陰影
   stem.castShadow = true;
   // 加入整體群組
   rootGroup.add(stem);
 
-  // 車把手橫桿（圓柱）
+  // 車把手橫桿
   const handlebar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.035, 0.035, 0.56, 10).rotateZ(Math.PI / 2),
     tireMat
   );
-  // 設定車把手位置
+  // 設定位置
   handlebar.position.set(0, 0.92, 0.44);
   // 投射陰影
   handlebar.castShadow = true;
   // 加入整體群組
   rootGroup.add(handlebar);
 
-  // 2. 建立坐在 bike 上的可愛公仔（頭身比約 1:1.5，膠囊身體與手腳）
+  // 2. 建立坐在 bike 上的可愛公仔
   const bodyRadius = 0.2;
   // 身體膠囊圓柱高
   const bodyCylH = 0.22;
@@ -1280,12 +1469,12 @@ function createCuteCyclistCharacter(config) {
   const riderGroup = new THREE.Group();
   // 設定公仔坐姿位置
   riderGroup.position.set(0, 0.70, -0.14);
-  // 身體微微前傾去握前方把手
+  // 身體微微前傾
   riderGroup.rotation.x = 0.24;
 
-  // 公仔膠囊身體（圓柱＋上下球蓋）
+  // 公仔膠囊身體
   const rBodyCyl = new THREE.Mesh(new THREE.CylinderGeometry(bodyRadius, bodyRadius, bodyCylH, 12), shirtMat);
-  // 設定身體中心高度
+  // 設定高度
   rBodyCyl.position.y = bodyTotalH / 2;
   // 投射陰影
   rBodyCyl.castShadow = true;
@@ -1347,7 +1536,7 @@ function createCuteCyclistCharacter(config) {
     riderGroup.add(eye);
   });
 
-  // 雙手往前伸並握住車把手
+  // 雙手往前伸握把手
   const armRadius = 0.07;
   // 手臂長度
   const armLen = 0.34;
@@ -1372,7 +1561,7 @@ function createCuteCyclistCharacter(config) {
   // 加入坐姿群組
   riderGroup.add(rightArmPivot);
 
-  // 雙腿膠囊樞紐（以髖關節為中心，在動畫中用 sin 踩踏板）
+  // 雙腿膠囊樞紐
   const legRadius = 0.08;
   // 腿長
   const legLen = 0.28;
@@ -1412,146 +1601,84 @@ function createCuteCyclistCharacter(config) {
   return rootGroup;
 }
 
-// 設定多位走路行人（不同上衣色、髮色、背包、寵物）與騎腳踏車路人，從一點移動到下一點
+// 設定多位走路行人與騎腳踏車路人
 function setupPedestriansAndCyclists() {
   // 定義多組點對點移動路徑與角色外觀設定
   const configs = [
     {
-      // 類型：騎腳踏車路人 1
       type: 'cyclist',
-      // 亮藍外套
       shirtColor: 0x0ea5e9,
-      // 深棕髮色
       hairColor: 0x451a03,
-      // 紅色車架
       bikeColor: 0xef4444,
-      // 騎行速度
       speed: 3.3,
-      // 路徑點序列
       points: [
-        // 平台 1 點
         new THREE.Vector3(-12.5, 0, -5.5),
-        // 橋 1 端點
         new THREE.Vector3(-8.8, 0, -1.5),
-        // 橋 1 另一端
         new THREE.Vector3(-4.8, 0, 2.5),
-        // 平台 2 廣場點
         new THREE.Vector3(0.0, 0, 7.2),
-        // 橋 2 端點
         new THREE.Vector3(5.6, 0, 3.8),
-        // 橋 2 另一端
         new THREE.Vector3(9.8, 0, -1.2),
-        // 平台 3 點
         new THREE.Vector3(14.0, 0, -4.5)
       ]
     },
     {
-      // 類型：騎腳踏車路人 2
       type: 'cyclist',
-      // 亮橘外套
       shirtColor: 0xf97316,
-      // 栗子髮色
       hairColor: 0x78350f,
-      // 湖水藍車架
       bikeColor: 0x06b6d4,
-      // 騎行速度
       speed: 2.8,
-      // 路徑點序列
       points: [
-        // 平台 3 點
         new THREE.Vector3(15.0, 0, -6.5),
-        // 橋 2 端點
         new THREE.Vector3(9.8, 0, -1.2),
-        // 橋 2 另一端
         new THREE.Vector3(5.6, 0, 3.8),
-        // 平台 2 點
         new THREE.Vector3(-1.8, 0, 8.2)
       ]
     },
     {
-      // 類型：走路行人 1（紫上衣、金髮、有背包、有寵物）
       type: 'walker',
-      // 紫羅蘭上衣
       shirtColor: 0xa855f7,
-      // 金黃色頭髮
       hairColor: 0xfacc15,
-      // 褲子顏色
       pantsColor: 0x1e3a8a,
-      // 背背包
       hasBackpack: true,
-      // 背包顏色
       backpackColor: 0xf43f5e,
-      // 帶寵物
       hasPet: true,
-      // 寵物顏色
       petColor: 0xfbbf24,
-      // 走路速度
       speed: 1.45,
-      // 路徑點序列
       points: [
-        // 平台 1 起點
         new THREE.Vector3(-13.8, 0, -8.2),
-        // 橋 1 入口
         new THREE.Vector3(-8.8, 0, -1.5),
-        // 橋 1 出口
         new THREE.Vector3(-4.8, 0, 2.5),
-        // 平台 2 終點
         new THREE.Vector3(-2.2, 0, 9.5)
       ]
     },
     {
-      // 類型：走路行人 2（薄荷綠上衣、黑髮、無背包、有寵物）
       type: 'walker',
-      // 薄荷綠上衣
       shirtColor: 0x10b981,
-      // 黑色頭髮
       hairColor: 0x1f2937,
-      // 褲子顏色
       pantsColor: 0x374151,
-      // 不背背包
       hasBackpack: false,
-      // 帶寵物
       hasPet: true,
-      // 寵物顏色
       petColor: 0xf472b6,
-      // 走路速度
       speed: 1.35,
-      // 路徑點序列
       points: [
-        // 平台 2 起點
         new THREE.Vector3(2.8, 0, 9.6),
-        // 橋 2 入口
         new THREE.Vector3(5.6, 0, 3.8),
-        // 橋 2 出口
         new THREE.Vector3(9.8, 0, -1.2),
-        // 平台 3 終點
         new THREE.Vector3(13.8, 0, -7.8)
       ]
     },
     {
-      // 類型：走路行人 3（草莓粉上衣、酒紅髮、有背包、無寵物）
       type: 'walker',
-      // 草莓粉上衣
       shirtColor: 0xec4899,
-      // 酒紅色頭髮
       hairColor: 0x881337,
-      // 褲子顏色
       pantsColor: 0x4338ca,
-      // 背背包
       hasBackpack: true,
-      // 背包顏色
       backpackColor: 0x38bdf8,
-      // 不帶寵物
       hasPet: false,
-      // 走路速度
       speed: 1.55,
-      // 路徑點序列
       points: [
-        // 平台 2 左側
         new THREE.Vector3(-3.8, 0, 6.8),
-        // 平台 2 中央
         new THREE.Vector3(0.0, 0, 6.2),
-        // 平台 2 右側
         new THREE.Vector3(3.8, 0, 6.8)
       ]
     }
@@ -1577,17 +1704,11 @@ function setupPedestriansAndCyclists() {
 
     // 加入控制陣列
     pedestrians.push({
-      // 3D 模型群組
       mesh,
-      // 角色類型
       type: cfg.type,
-      // 移動速度
       speed: cfg.speed,
-      // 路徑節點陣列
       points: cfg.points,
-      // 目前前往的目標點索引
       currentTargetIndex: 1,
-      // 移動方向（1 正向，-1 折返）
       direction: 1
     });
   });
@@ -1643,7 +1764,7 @@ function updatePedestrians(dt) {
     const p = agent.mesh.userData.phase;
 
     if (agent.type === 'walker') {
-      // 左右腳正負相反擺動（以髖關節為中心前後擺動）
+      // 左右腳正負相反擺動
       const leftLegAngle = Math.sin(p) * 0.58;
       // 右腳與左腳正負相反
       const rightLegAngle = -Math.sin(p) * 0.58;
@@ -1652,7 +1773,7 @@ function updatePedestrians(dt) {
       // 套用右腳擺動
       agent.mesh.userData.rightLegPivot.rotation.x = rightLegAngle;
 
-      // 手與同側的腳相反（左手 = -leftLegAngle，右手 = -rightLegAngle）
+      // 手與同側的腳相反
       agent.mesh.userData.leftArmPivot.rotation.x = -leftLegAngle * 0.95;
       // 右手與右腳相反
       agent.mesh.userData.rightArmPivot.rotation.x = -rightLegAngle * 0.95;
@@ -1694,7 +1815,7 @@ function updatePedestrians(dt) {
       // 右手維持往前握住車把手
       agent.mesh.userData.rightArmPivot.rotation.x = -1.18;
 
-      // 雙腿使用 sin 踩踏板（相位差 Math.PI 模擬左右踏板交替）
+      // 雙腿使用 sin 踩踏板
       agent.mesh.userData.leftLegPivot.rotation.x = -0.55 + Math.sin(p) * 0.45;
       // 右腿使用 sin（反相）踩踏板
       agent.mesh.userData.rightLegPivot.rotation.x = -0.55 + Math.sin(p + Math.PI) * 0.45;
@@ -1720,26 +1841,18 @@ function spawnPlayerCharacter(playerCfg) {
 
   // 建立玩家 3D 角色模型
   const mesh = createCuteWalkerCharacter({
-    // 玩家上衣顏色
     shirtColor: playerCfg.shirtColor,
-    // 玩家頭髮顏色
     hairColor: playerCfg.hairColor,
-    // 玩家褲子顏色
     pantsColor: 0x1e3a8a,
-    // 是否戴帽子
     hasHat: playerCfg.hasHat,
-    // 是否背背包
     hasBackpack: playerCfg.hasBackpack,
-    // 背包顏色
     backpackColor: 0xf97316,
-    // 是否帶寵物
     hasPet: playerCfg.hasPet,
-    // 寵物顏色
     petColor: 0xfbbf24
   });
 
   // 玩家出生點設於中央廣場平台安全位置
-  const startPos = new THREE.Vector3(0.0, 0, 5.2);
+  const startPos = new THREE.Vector3(0.0, 0, 5.8);
   // 設定玩家初始位置
   mesh.position.copy(startPos);
   // 加入場景
@@ -1753,20 +1866,16 @@ function spawnPlayerCharacter(playerCfg) {
 
   // 建立玩家控制狀態物件
   player = {
-    // 3D 模型群組
     mesh,
-    // 移動速度
-    speed: 4.2,
-    // 目標位置（null 表示目前無移動目標）
+    speed: 4.5,
     targetPos: null,
-    // 最後移動方向向量
     lastMoveVec: new THREE.Vector3(0, 0, 1)
   };
 }
 
 // 判斷某個 3D 座標是否在方形平台或橋樑上（不能走水面）
 function isWalkableLand(x, z) {
-  // 檢查是否在任一塊方形平台內（留 0.5 邊緣緩衝避免掉入水中）
+  // 檢查是否在任一塊方形平台內
   for (let i = 0; i < platforms.length; i++) {
     // 取出平台
     const p = platforms[i];
@@ -1783,7 +1892,7 @@ function isWalkableLand(x, z) {
   for (let i = 0; i < walkableBridges.length; i++) {
     // 取出橋樑線段
     const b = walkableBridges[i];
-    // 計算點 (x, z) 到線段 (x1, z1)-(x2, z2) 的最短距離
+    // 計算點 (x, z) 到線段的最短距離
     const dx = b.x2 - b.x1;
     // Z 方向差值
     const dz = b.z2 - b.z1;
@@ -1810,9 +1919,9 @@ function isWalkableLand(x, z) {
   return false;
 }
 
-// 檢查某個 3D 座標是否會穿過樹、人、物品、房屋（障礙物與動態行人）
+// 檢查某個 3D 座標是否會穿過樹、人、物品、房屋
 function isBlockedByObstacle(x, z, agentRadius = 0.48) {
-  // 檢查靜態障礙物（聖誕樹、多邊形樹、市集攤位/房屋、遮陽桌、長椅、路燈）
+  // 檢查靜態障礙物
   for (let i = 0; i < obstacles.length; i++) {
     // 取出障礙物
     const obs = obstacles[i];
@@ -1825,7 +1934,7 @@ function isBlockedByObstacle(x, z, agentRadius = 0.48) {
     }
   }
 
-  // 檢查動態路人與騎腳踏車的人，避免玩家穿過路人
+  // 檢查動態路人與騎腳踏車的人
   for (let i = 0; i < pedestrians.length; i++) {
     // 取出路人
     const ped = pedestrians[i];
@@ -1842,17 +1951,103 @@ function isBlockedByObstacle(x, z, agentRadius = 0.48) {
   return false;
 }
 
-// 每一幀更新玩家朝滑鼠按下位置移動，並執行防落水與防穿模碰撞判定
+// 讀取鍵盤上下左右（方向鍵與 WASD）並轉為相對於攝影機水平視角的 3D 移動方向
+function getKeyboardMoveVector() {
+  // 水平輸入
+  let inputX = 0;
+  // 垂直輸入
+  let inputZ = 0;
+
+  // 左方向鍵或 A 鍵
+  if (keyIsDown(LEFT_ARROW) || keyIsDown(65)) inputX -= 1;
+  // 右方向鍵或 D 鍵
+  if (keyIsDown(RIGHT_ARROW) || keyIsDown(68)) inputX += 1;
+  // 上方向鍵或 W 鍵
+  if (keyIsDown(UP_ARROW) || keyIsDown(87)) inputZ += 1;
+  // 下方向鍵或 S 鍵
+  if (keyIsDown(DOWN_ARROW) || keyIsDown(83)) inputZ -= 1;
+
+  // 若沒有按下任何方向鍵
+  if (inputX === 0 && inputZ === 0) return null;
+
+  // 計算攝影機在 XZ 平面的前方單位向量
+  const forward = new THREE.Vector3(-Math.sin(cameraAzimuth), 0, -Math.cos(cameraAzimuth)).normalize();
+  // 計算攝影機在 XZ 平面的右側單位向量
+  const right = new THREE.Vector3(Math.cos(cameraAzimuth), 0, -Math.sin(cameraAzimuth)).normalize();
+
+  // 組合世界 XZ 移動向量
+  const moveDir = new THREE.Vector3()
+    .addScaledVector(right, inputX)
+    .addScaledVector(forward, inputZ);
+
+  // 正規化避免斜向走得更快
+  return moveDir.normalize();
+}
+
+// 套用走路肢體擺動動畫
+function applyWalkingLimbAnimation(mesh, dt, speed) {
+  // 推進走路擺動相位
+  mesh.userData.phase += dt * speed * 4.2;
+  // 取出相位
+  const p = mesh.userData.phase;
+  // 左右腳正負相反擺動
+  const leftLegAngle = Math.sin(p) * 0.58;
+  // 右腳與左腳正負相反
+  const rightLegAngle = -Math.sin(p) * 0.58;
+  // 套用左腳擺動
+  mesh.userData.leftLegPivot.rotation.x = leftLegAngle;
+  // 套用右腳擺動
+  mesh.userData.rightLegPivot.rotation.x = rightLegAngle;
+  // 手與同側的腳相反
+  mesh.userData.leftArmPivot.rotation.x = -leftLegAngle * 0.95;
+  // 右手與右腳相反
+  mesh.userData.rightArmPivot.rotation.x = -rightLegAngle * 0.95;
+  // 身體輕微起伏
+  mesh.userData.bodyGroup.position.y = Math.abs(Math.cos(p)) * 0.035;
+}
+
+// 每一幀更新玩家鍵盤/點擊移動，並檢查是否踩到集章考題點
 function updatePlayer(dt) {
   // 若尚未進入遊戲或玩家尚未建立則返回
   if (!gameStarted || !player || !player.mesh) return;
 
+  // 若目前正在作答考題彈窗中，暫停角色移動
+  if (activeQuizIndex !== -1) return;
+
   // 取得玩家目前位置
   const curPos = player.mesh.position;
+  // 檢查是否正在按鍵盤上下左右
+  const kbDir = getKeyboardMoveVector();
+  // 記錄本幀是否有移動
+  let isMovingThisFrame = false;
 
-  // 若有設定移動目標點
-  if (player.targetPos) {
-    // 計算目前位置到目標點的向量
+  if (kbDir) {
+    // 鍵盤控制時取消滑鼠點擊目標
+    player.targetPos = null;
+    // 計算候選新座標
+    const step = player.speed * dt;
+    // 候選新 X
+    const nextX = curPos.x + kbDir.x * step;
+    // 候選新 Z
+    const nextZ = curPos.z + kbDir.z * step;
+
+    // 確認新位置不在水面上且不會穿過樹、人、物品、房屋
+    if (isWalkableLand(nextX, nextZ) && !isBlockedByObstacle(nextX, nextZ)) {
+      // 更新座標
+      curPos.x = nextX;
+      // 更新 Z 座標
+      curPos.z = nextZ;
+      // 記錄最後移動方向
+      player.lastMoveVec.copy(kbDir);
+      // 讓玩家朝向移動方向
+      player.mesh.lookAt(curPos.x + kbDir.x, curPos.y, curPos.z + kbDir.z);
+      // 套用走路手腳擺動動畫
+      applyWalkingLimbAnimation(player.mesh, dt, player.speed);
+      // 標記本幀有移動
+      isMovingThisFrame = true;
+    }
+  } else if (player.targetPos) {
+    // 滑鼠點擊移動模式
     const toTarget = new THREE.Vector3(
       player.targetPos.x - curPos.x,
       0,
@@ -1868,61 +2063,37 @@ function updatePlayer(dt) {
     } else {
       // 正規化移動方向
       toTarget.normalize();
-      // 計算本幀預計位移步長
+      // 計算本幀位移步長
       const step = Math.min(dist, player.speed * dt);
-      // 候選新 X 座標
+      // 候選新 X
       const nextX = curPos.x + toTarget.x * step;
-      // 候選新 Z 座標
+      // 候選新 Z
       const nextZ = curPos.z + toTarget.z * step;
 
-      // 確認新位置不是水面（在平台或橋樑上）且不會穿過樹、人、物品、房屋
+      // 確認新位置不是水面且不會穿過障礙物
       if (isWalkableLand(nextX, nextZ) && !isBlockedByObstacle(nextX, nextZ)) {
-        // 更新玩家座標
+        // 更新座標
         curPos.x = nextX;
         // 更新 Z 座標
         curPos.z = nextZ;
         // 記錄最後移動方向
         player.lastMoveVec.copy(toTarget);
         // 讓玩家朝向移動方向
-        const lookPt = new THREE.Vector3(curPos.x + toTarget.x, curPos.y, curPos.z + toTarget.z);
-        // 轉向
-        player.mesh.lookAt(lookPt);
-
-        // 推進走路擺動相位
-        player.mesh.userData.phase += dt * player.speed * 4.2;
-        // 取出相位
-        const p = player.mesh.userData.phase;
-        // 左右腳正負相反擺動
-        const leftLegAngle = Math.sin(p) * 0.58;
-        // 右腳與左腳正負相反
-        const rightLegAngle = -Math.sin(p) * 0.58;
-        // 套用左腳擺動
-        player.mesh.userData.leftLegPivot.rotation.x = leftLegAngle;
-        // 套用右腳擺動
-        player.mesh.userData.rightLegPivot.rotation.x = rightLegAngle;
-        // 手與同側的腳相反
-        player.mesh.userData.leftArmPivot.rotation.x = -leftLegAngle * 0.95;
-        // 右手與右腳相反
-        player.mesh.userData.rightArmPivot.rotation.x = -rightLegAngle * 0.95;
-        // 身體輕微起伏
-        player.mesh.userData.bodyGroup.position.y = Math.abs(Math.cos(p)) * 0.035;
+        player.mesh.lookAt(curPos.x + toTarget.x, curPos.y, curPos.z + toTarget.z);
+        // 套用走路手腳擺動動畫
+        applyWalkingLimbAnimation(player.mesh, dt, player.speed);
+        // 標記本幀有移動
+        isMovingThisFrame = true;
       } else {
-        // 若前方遇到水面或障礙物，停止該方向前進並清除目標點
+        // 遇到水面或障礙物則停止並清除目標點
         player.targetPos = null;
-        // 手腳回正
-        player.mesh.userData.leftLegPivot.rotation.x = 0;
-        // 右腳回正
-        player.mesh.userData.rightLegPivot.rotation.x = 0;
-        // 左手回正
-        player.mesh.userData.leftArmPivot.rotation.x = 0;
-        // 右手回正
-        player.mesh.userData.rightArmPivot.rotation.x = 0;
-        // 身體回正
-        player.mesh.userData.bodyGroup.position.y = 0;
       }
     }
-  } else {
-    // 停止移動時手腳平滑回正
+  }
+
+  // 若本幀未移動，手腳與身體平滑回正
+  if (!isMovingThisFrame) {
+    // 左腳回正
     player.mesh.userData.leftLegPivot.rotation.x *= 0.8;
     // 右腳回正
     player.mesh.userData.rightLegPivot.rotation.x *= 0.8;
@@ -1934,7 +2105,7 @@ function updatePlayer(dt) {
     player.mesh.userData.bodyGroup.position.y *= 0.8;
   }
 
-  // 若玩家有帶寵物，讓寵物平滑跟隨玩家（且不走進水面或障礙物）
+  // 若玩家有帶寵物，讓寵物平滑跟隨玩家
   if (player.mesh.userData.petGroup && Array.isArray(player.mesh.userData.petLegs)) {
     // 計算玩家後方與側邊跟隨目標點
     const backOffset = player.lastMoveVec.clone().multiplyScalar(-0.72);
@@ -1949,7 +2120,7 @@ function updatePlayer(dt) {
       player.mesh.userData.petGroup.position.lerp(petDesired, Math.min(dt * 5.5, 1.0));
     }
 
-    // 寵物面向玩家目前位置或移動方向
+    // 寵物面向玩家目前移動方向
     const petLook = player.mesh.userData.petGroup.position.clone().add(player.lastMoveVec);
     // 轉向
     player.mesh.userData.petGroup.lookAt(petLook);
@@ -1959,8 +2130,13 @@ function updatePlayer(dt) {
       // 確認腿部物件存在
       if (pLeg) {
         // 若玩家正在移動則擺動小腿，否則歸零
-        pLeg.rotation.x = player.targetPos ? Math.sin(player.mesh.userData.phase * 1.3 + idx * Math.PI) * 0.45 : 0;
+        pLeg.rotation.x = isMovingThisFrame
+          ? Math.sin(player.mesh.userData.phase * 1.3 + idx * Math.PI) * 0.45
+          : 0;
       }
     });
   }
+
+  // 檢查是否走入 5 個聖誕英文考題集章點
+  checkPlayerStampTrigger();
 }
